@@ -4,6 +4,12 @@ All notable changes to **CSharpShooter SQL** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A valid `THROW` right after a `BEGIN` (`IF ... BEGIN THROW 50000, N'...', 1; END`) is no longer underlined, nor the `END CATCH` after it, in `.sql` files and in SQL in code: Microsoft's parser reads it as the start of `BEGIN TRANSACTION` or `BEGIN CONVERSATION`.
+
 ## [0.13.0] - 2026-11-14
 
 ### Changed

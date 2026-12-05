@@ -50,6 +50,20 @@ async function run() {
       `${two.map((e) => `${e.line}: ${e.message}`).join('; ')} / ${echo.length} for the IN list`);
     const clean = await vscode.commands.executeCommand('csharpShooter.sql.checkQuery', 'select 1');
     expect('checkQuery finds none in a correct query', clean.length === 0, JSON.stringify(clean));
+    // The parser's own false error: BEGIN followed by THROW, and the END CATCH after it.
+    const valid = 'BEGIN TRY\n    SELECT 1;\nEND TRY\nBEGIN CATCH\n    IF @@TRANCOUNT > 0\n    BEGIN\n        THROW 50000, \'x\', 1;\n    END;\n    THROW;\nEND CATCH\nbegin /* c */ throw 50000, \'x\', 1; end\n';
+    const thrown = await vscode.commands.executeCommand('csharpShooter.sql.checkQuery', valid);
+    const wrong = await vscode.commands.executeCommand('csharpShooter.sql.checkQuery', 'begin throw 50000 \'x\', 1 end');
+    expect('checkQuery finds none in valid THROW and CATCH, and still a real error after a BEGIN THROW, at its column',
+      thrown.length === 0 && wrong[0]?.line === 0 && wrong[0].character === 18, `${JSON.stringify(thrown)} / ${JSON.stringify(wrong)}`);
+    const throwFile = path.join(dir, 'throw.sql');
+    fs.writeFileSync(throwFile, `${valid}SELECT 1\nWHER 1 = 1\n`);
+    const throwDoc = await vscode.workspace.openTextDocument(throwFile);
+    await vscode.window.showTextDocument(throwDoc);
+    let underlined = [];
+    for (let i = 0; i < 120 && !underlined.length; i++, await sleep(500)) underlined = vscode.languages.getDiagnostics(throwDoc.uri);
+    expect('a .sql file with BEGIN THROW has only its real error underlined', underlined.length === 1 && underlined[0].range.start.line === 12,
+      underlined.map((d) => `${d.range.start.line}:${d.range.start.character} ${d.message}`).join('; ') || 'none');
     const t = Date.now();
     const several = await Promise.all(['select a from t\nwher a = 1', 'select b frm t2', 'select c from t4 where c = (1'].map((q) =>
       vscode.commands.executeCommand('csharpShooter.sql.checkQuery', q)));

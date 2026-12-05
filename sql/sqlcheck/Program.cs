@@ -3,6 +3,7 @@
 // The first argument is the UI language ("pl"), for the parser's own translated messages.
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.SqlServer.Management.SqlParser.Common;
 using Microsoft.SqlServer.Management.SqlParser.Parser;
 
@@ -33,14 +34,33 @@ while ((line = Console.ReadLine()) != null)
     output.Flush();
 }
 
+// The parser reads BEGIN followed by THROW as the start of BEGIN TRANSACTION or CONVERSATION and underlines the THROW and
+// what follows (END CATCH), though the server runs it. A ';' put before such a THROW, the columns after it moved back.
+// shortcut: a comment that ends in "begin" counts too, hiding a missing ';' there; use the tokens if that matters.
+List<object> Check(string text)
+{
+    var added = Regex.Matches(text, @"\bbegin\b(?:\s|--[^\n]*\n|/\*.*?\*/)+(?=throw\b)", RegexOptions.IgnoreCase | RegexOptions.Singleline)
+        .Select(m => m.Index + m.Length).ToList();
+    if (added.Count == 0) return Parse(text).Select(Json).ToList();
+    var changed = text;
+    for (var i = added.Count - 1; i >= 0; i--) changed = changed.Insert(added[i], ";");
+    // where each ';' is in the text parsed, as (line, column)
+    var marks = added.Select((at, i) => at + i)
+        .Select(at => (line: changed.AsSpan(0, at).Count('\n'), column: at - (changed.LastIndexOf('\n', at) + 1))).ToList();
+    int Column(int line, int column) => column - marks.Count(m => m.line == line && m.column < column);
+    return Parse(changed).Select(e => Json(e with { Character = Column(e.Line, e.Character), EndCharacter = Column(e.EndLine, e.EndCharacter) })).ToList();
+}
+
+object Json(Found e) => new { line = e.Line, character = e.Character, endLine = e.EndLine, endCharacter = e.EndCharacter, message = e.Message };
+
 // The parser stops reporting within a statement after its first error ("wherse ... ordser by" says only wherse), as
 // SSMS 22 does too (RadLangSvc reads one ParseResult's Errors): the rest of each erroring line is blanked (spaces, so
 // positions stay) and the text parsed again. An error found so is kept only where it looks like a mistyped clause word
 // starting its line (ordser, frm); anything else (a number, a bracket, a real keyword, the end) is the blanking's own
 // echo, and the search stops there.
-List<object> Check(string text)
+List<Found> Parse(string text)
 {
-    var found = new List<object>();
+    var found = new List<Found>();
     var chars = text.ToCharArray();
     var lastLine = -1;
     for (var round = 0; round < 5; round++)
@@ -51,14 +71,7 @@ List<object> Check(string text)
         if (errors.Count == 0) break;
         foreach (var e in errors)
         {
-            found.Add(new
-            {
-                line = e.Start.LineNumber - 1,
-                character = e.Start.ColumnNumber - 1,
-                endLine = e.End.LineNumber - 1,
-                endCharacter = e.End.ColumnNumber - 1,
-                message = e.Message,
-            });
+            found.Add(new Found(e.Start.LineNumber - 1, e.Start.ColumnNumber - 1, e.End.LineNumber - 1, e.End.ColumnNumber - 1, e.Message));
         }
         var last = errors[^1];
         lastLine = last.Start.LineNumber - 1;
@@ -86,3 +99,4 @@ bool MistypedWord(string text, int line, int column)
     return !Keywords.Contains(row[column..end]);
 }
 
+record Found(int Line, int Character, int EndLine, int EndCharacter, string Message);
