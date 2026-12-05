@@ -11,7 +11,7 @@ const os = require('os');
 const { execFile } = require('child_process');
 const { t } = require('./l10n');
 const { toolEnv } = require('./tool-env');
-const { readSolution, terminalTask } = require('./solution');
+const { readSolution, projectsOf, terminalTask } = require('./solution');
 
 const ENVIRONMENTS = ['Development', 'Staging', 'Production'];
 /** A class deriving from a DbContext (DbContext, IdentityDbContext<...>, a context of the app's own named so). */
@@ -65,8 +65,7 @@ function registerMigrations(context, findSolution, startup) {
   const contextProjects = async () => {
     const solution = await findSolution();
     if (!solution) return [];
-    const walk = (node) => [...node.projects, ...node.folders.flatMap(walk)];
-    return walk(readSolution(solution)).filter((f) => /\.csproj$/i.test(f) && fs.existsSync(f))
+    return projectsOf(readSolution(solution)).filter((f) => /\.csproj$/i.test(f) && fs.existsSync(f))
       .map((file) => ({ file, contexts: contextsOf(file) })).filter((p) => p.contexts.length);
   };
 

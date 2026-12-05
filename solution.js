@@ -11,6 +11,8 @@ const SOLUTION_FOLDER = '2150E333-8FDC-42A3-9474-1A3956D46DE8';
 const HIDDEN_DIRS = new Set(['bin', 'obj', 'node_modules', '.vs', '.git']);
 const isHiddenFile = (name) => name.endsWith('.user') || name.startsWith('.');
 const { readFilter, baseSolution } = require('./solution-config');
+const { escapeXmlText } = require('./escape');
+const { readProjectText, frameworksIn, isRunnableText } = require('./project-file');
 
 /** Projects and solution folders of a .sln or .slnx, as a tree: { name, folders: [...], projects: [path] }. A solution
  *  filter (.slnf) gives its solution's tree with only the projects it lists, as Visual Studio loads it. */
@@ -63,15 +65,17 @@ function readSolution(file) {
   return root;
 }
 
+/** Every project of a solution's tree. */
+const projectsOf = (node) => [...node.projects, ...node.folders.flatMap(projectsOf)];
+
 /** Project and package references and target frameworks of a project file, its XML comments left out. */
 function readProject(file) {
-  const text = fs.readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const text = readProjectText(file);
   const attr = (tag, name) => [...text.matchAll(new RegExp(`<${tag}\\b[^>]*\\b${name}="([^"]+)"[^>]*>`, 'g'))];
-  const frameworks = (/<TargetFrameworks?>([^<]+)</.exec(text)?.[1] || '').split(';').filter(Boolean);
   return {
     sdk: /<Project\s+Sdk="([^"]+)"/.exec(text)?.[1] || '',
     rootNamespace: /<RootNamespace>([^<]+)</.exec(text)?.[1] || path.basename(file, path.extname(file)),
-    frameworks,
+    frameworks: frameworksIn(text),
     projects: attr('ProjectReference', 'Include').map((m) => path.resolve(path.dirname(file), m[1].replace(/\\/g, path.sep))),
     packages: attr('PackageReference', 'Include').map((m) => ({ id: m[1], version: /Version="([^"]+)"/.exec(m[0])?.[1] || '' })),
   };
@@ -167,7 +171,7 @@ class SolutionProvider {
       const file = await this.findSolution();
       if (!file) return [];
       this.solution = readSolution(file);
-      const count = countProjects(this.solution);
+      const count = projectsOf(this.solution).length;
       return this.remember(undefined, [new Item('solution', t("Solution '{0}'", this.solution.name), EXPANDED, {
         // A filtered tree has ids of its own, so its folders open expanded whatever the user had collapsed.
         id: this.filter ? `sln?${this.filter.gen}:${file}` : `sln:${file}`, filter: this.filter, description: tn(count, '1 project', '{0} projects'), node: this.solution, file,
@@ -236,7 +240,7 @@ class SolutionProvider {
     let runnable = false;
     try {
       sdk = readProject(file).sdk;
-      runnable = sdk.endsWith('.Web') || /<OutputType>\s*(Win)?Exe\s*</i.test(fs.readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, ''));
+      runnable = isRunnableText(readProjectText(file));
     } catch {
       // A project the solution names but the disk does not have: listed, empty.
     }
@@ -297,10 +301,6 @@ function countProjectsKept(node, kept) {
   return node.projects.some(kept) || node.folders.some((x) => countProjectsKept(x, kept));
 }
 
-function countProjects(node) {
-  return node.projects.length + node.folders.reduce((n, f) => n + countProjects(f), 0);
-}
-
 /** Walks the tree down to a file, so the view can reveal it (Sync with Active Document). */
 async function findItem(provider, fsPath) {
   const target = fsPath.toLowerCase();
@@ -341,7 +341,6 @@ async function newPublishProfile(projectFile, dir, taken, folder) {
   if (!folder) return undefined;
   let name = 'FolderProfile';
   for (let n = 1; taken.includes(name); n++) name = `FolderProfile${n}`;
-  const xml = (s) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${name}.pubxml`), `<?xml version="1.0" encoding="utf-8"?>
 <!--
@@ -355,8 +354,8 @@ https://go.microsoft.com/fwlink/?LinkID=208121.
     <LastUsedBuildConfiguration>Release</LastUsedBuildConfiguration>
     <LastUsedPlatform>Any CPU</LastUsedPlatform>
     <PublishProvider>FileSystem</PublishProvider>
-    <PublishUrl>${xml(folder)}</PublishUrl>
-    <PublishDir>${xml(folder)}</PublishDir>
+    <PublishUrl>${escapeXmlText(folder)}</PublishUrl>
+    <PublishDir>${escapeXmlText(folder)}</PublishDir>
     <WebPublishMethod>FileSystem</WebPublishMethod>
     <_TargetId>Folder</_TargetId>${framework ? `\n    <TargetFramework>${framework}</TargetFramework>` : ''}
   </PropertyGroup>
@@ -525,4 +524,4 @@ function registerSolutionView(context, findSolution) {
   return { provider, view, editing, findItem: (p) => findItem(provider, p) };
 }
 
-module.exports = { registerSolutionView, readSolution, baseSolution, readProject, nestingParents, newPublishProfile, terminalTask };
+module.exports = { icon, registerSolutionView, readSolution, projectsOf, baseSolution, readProject, nestingParents, newPublishProfile, terminalTask };

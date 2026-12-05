@@ -12,6 +12,7 @@ const config = require('./solution-config');
 const r = require('./property-rules');
 const { writeFileWhenFree } = require('./write-file');
 const { toolEnv } = require('./tool-env');
+const { escapeHtml: esc } = require('./escape');
 
 // VS's own words for these (msenvui.dll), in English and Polish (l10n/pl.json).
 const T = table({
@@ -249,7 +250,6 @@ function registerConfigurationManager(context, findSolution, startup) {
 
   function html() {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     const texts = Object.fromEntries(Object.keys(T).filter((key) => typeof T[key] === 'string').map((key) => [key, T[key]]));
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">

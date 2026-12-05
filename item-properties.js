@@ -8,6 +8,8 @@
 const fs = require('fs');
 const path = require('path');
 const { parseXml } = require('./property-rules');
+const { escapeXml: xml } = require('./escape');
+const { samePath: same } = require('./project-file');
 
 const FILE_RULES = ['Compile', 'None', 'Content', 'EmbeddedResource', 'Resource', 'EditorConfigFiles'];
 const no = (v) => /^false$/i.test(v || '');
@@ -43,7 +45,6 @@ function loadRules(rulesDir, lang) {
   return { rules, itemTypes };
 }
 
-const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 const relative = (project, file) => path.relative(path.dirname(project), file).replace(/\//g, '\\');
 
 /** The rows for a file, folder or project: [{ name, title, description, category, value, choices?, readOnly }], with the
@@ -104,7 +105,6 @@ function findItem(items, file) {
 // ---------- The project file.
 
 const samePath = (a, b) => a.replace(/\//g, '\\').toLowerCase() === b.replace(/\//g, '\\').toLowerCase();
-const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Every item element of the project file naming one path exactly: { type, op (Include/Update/Remove), start, end, body, indent }. */
 function elements(text, rel) {

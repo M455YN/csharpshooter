@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { t, tn } = require('./l10n');
 const { toolEnv } = require('./tool-env');
+const { samePath: sameFile } = require('./project-file');
 
 const MIDDLEWARE = 'Microsoft.AspNetCore.Watch.BrowserRefresh.dll';
 const PRIVATE_KEY = 'browser-tools-key.private.json';
@@ -25,7 +26,6 @@ const VARIABLES = {
   key: 'ASPNETCORE_AUTO_RELOAD_WS_KEY',
   provider: 'ASPNETCORE_AUTO_RELOAD_PROVIDER_ADDRESS',
 };
-const sameFile = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 const isUnder = (file, folder) => {
   const relative = path.relative(folder, file);
   return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);

@@ -10,6 +10,7 @@ const { table, language } = require('./l10n');
 const ip = require('./item-properties');
 const { writeFileWhenFree } = require('./write-file');
 const { toolEnv } = require('./tool-env');
+const { escapeHtml: esc } = require('./escape');
 
 // VS's own words for these (its Properties window), in English and Polish (l10n/pl.json).
 const T = table({
@@ -115,7 +116,6 @@ function registerPropertiesWindow(context, solutionView) {
 
   function html() {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     const texts = { categorized: T.categorized, alphabetical: T.alphabetical, nothing: T.nothing, loading: T.loading };
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">

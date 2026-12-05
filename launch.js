@@ -14,6 +14,7 @@ const upToDate = require('./up-to-date');
 const iisExpress = require('./iis-express');
 const devCerts = require('./dev-certs');
 const { toolEnv, telemetryOff } = require('./tool-env');
+const { readProjectText, isRunnableText } = require('./project-file');
 
 const TYPE = 'csharpshooter';
 let log = () => {}; // the CSharpShooter output
@@ -50,11 +51,11 @@ function urlsOf({ profile, iis }) {
   return (profile.applicationUrl || '').split(';').map((u) => u.trim()).filter(Boolean);
 }
 
-/** Asks MSBuild what the build writes, so AssemblyName, OutputPath and target framework are the project's own. */
 /** The global properties a start's build is given, as -p: arguments. */
 const globalProperties = (settings, framework) => [`-p:Configuration=${settings.configuration}`,
   ...buildArgs(settings).filter((a) => a.startsWith('-p:')), ...(framework ? [`-p:TargetFramework=${framework}`] : [])];
 
+/** Asks MSBuild what the build writes, so AssemblyName, OutputPath and target framework are the project's own. */
 function msbuildProperties(project, settings, framework) {
   return new Promise((resolve, reject) => {
     // IntermediateOutputPath and CleanFile: where the build lists what it wrote, which the up-to-date check keeps.
@@ -133,15 +134,18 @@ async function runBuild(project, settings, framework, progress, buildBindings) {
   return { ok, errors: following.counts.errors };
 }
 
-/** Runnable projects of the solution: Exe output or a web SDK, which is what has launch profiles to run. */
-async function runnableProjects() {
+/** Runnable projects of the solution: Exe output or a web SDK, which is what has launch profiles to run. Those asking
+ *  while a search is under way (several do as the extension activates) share it. */
+let findingRunnable;
+function runnableProjects() {
+  return (findingRunnable ??= findRunnableProjects().finally(() => (findingRunnable = undefined)));
+}
+
+async function findRunnableProjects() {
   const files = await vscode.workspace.findFiles('**/*.csproj', '**/{node_modules,bin,obj}/**');
   // findFiles answers in no fixed order; sorted, the startup project's fallback (the first web project) is the same project
   // for the status bar, the Solution Explorer and F5, which each ask on their own.
-  return files.map((u) => u.fsPath).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).filter((p) => {
-    const text = fs.readFileSync(p, 'utf8');
-    return /Sdk="Microsoft\.NET\.Sdk\.Web"/.test(text) || /<OutputType>\s*(Win)?Exe\s*</i.test(text);
-  });
+  return files.map((u) => u.fsPath).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).filter((p) => isRunnableText(readProjectText(p)));
 }
 
 function configurationFor(project, name) {
@@ -612,6 +616,13 @@ async function offerProfileEntries(context) {
   await addProfileEntries(missing);
 }
 
+/** Stops a debug session and waits (15 s at most) for its end. */
+async function stopAndWait(session) {
+  const ended = new Promise((r) => { const d = vscode.debug.onDidTerminateDebugSession((s) => s.id === session.id && (d.dispose(), r())); });
+  await vscode.debug.stopDebugging(session);
+  await Promise.race([ended, new Promise((r) => setTimeout(r, 15000))]);
+}
+
 function registerLaunch(context, output) {
   log = (line) => output?.appendLine(line);
   const state = { changed: new vscode.EventEmitter(), sessions: new Set() };
@@ -629,11 +640,7 @@ function registerLaunch(context, output) {
     vscode.commands.registerCommand('csharpShooter.restart', async () => {
       const last = state.lastStart;
       if (!last) return false;
-      for (const session of [...state.sessions]) {
-        const ended = new Promise((r) => { const d = vscode.debug.onDidTerminateDebugSession((s) => s.id === session.id && (d.dispose(), r())); });
-        await vscode.debug.stopDebugging(session);
-        await Promise.race([ended, new Promise((r) => setTimeout(r, 15000))]);
-      }
+      for (const session of [...state.sessions]) await stopAndWait(session);
       return vscode.debug.startDebugging(last.folder, last.config, { noDebug: !!last.config.noDebug });
     }));
   context.subscriptions.push(vscode.commands.registerCommand('csharpShooter.addLaunchProfiles', async () => {
@@ -673,11 +680,7 @@ function registerLaunch(context, output) {
       run.progress.cancel();
       await run.finished;
     }
-    for (const session of [...state.sessions].filter((s) => sameProject(s, key))) {
-      const ended = new Promise((r) => { const d = vscode.debug.onDidTerminateDebugSession((s) => s.id === session.id && (d.dispose(), r())); });
-      await vscode.debug.stopDebugging(session);
-      await Promise.race([ended, new Promise((r) => setTimeout(r, 15000))]);
-    }
+    for (const session of [...state.sessions].filter((s) => sameProject(s, key))) await stopAndWait(session);
     if (runWithout(key)) {
       const { execution } = state.lastRunWithoutDebugging;
       const ended = new Promise((r) => { const d = vscode.tasks.onDidEndTask((e) => e.execution === execution && (d.dispose(), r())); });

@@ -13,9 +13,10 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn, execFile } = require('child_process');
-const { readSolution } = require('./solution');
+const { readSolution, projectsOf } = require('./solution');
 const feeds = require('./nuget-feeds');
 const { toolEnv } = require('./tool-env');
+const { escapeHtml: esc } = require('./escape');
 
 // Visual Studio's own words (NuGet.PackageManagement.UI's resources).
 const T = table({
@@ -342,8 +343,7 @@ function registerNuGetPage(context, findSolution) {
     // What the page shows; the solution's projects are its own, a project page's only that project.
     const solutionProjects = () => {
       if (isProject) return [target];
-      const walk = (node) => [...node.projects, ...node.folders.flatMap(walk)];
-      return walk(readSolution(target));
+      return projectsOf(readSolution(target));
     };
     const view = {
       tab: 'installed', query: '', prerelease: false, vulnerableOnly: false, source: undefined, selected: undefined, version: undefined,
@@ -813,7 +813,6 @@ function registerNuGetPage(context, findSolution) {
 
   function html() {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     const texts = {
       by: T.by('{0}'), topLevel: T.topLevel('{0}'), transitive: T.transitive('{0}'), transitiveLevel: T.transitiveLevel, transitiveVersion: T.transitiveVersion('{0}'),
       loading: T.loading, noPackages: T.noPackages, updateAvailable: T.updateAvailable, latestInstalled: T.latestInstalled, installedVersion: T.installedVersion('{0}'),

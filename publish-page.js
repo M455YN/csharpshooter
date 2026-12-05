@@ -7,6 +7,7 @@ const { table } = require('./l10n');
 const path = require('path');
 const fs = require('fs');
 const { readProject } = require('./solution');
+const { escapeHtml: esc, escapeXmlText: xml } = require('./escape');
 
 const T = table({
   title: 'Publish',
@@ -48,7 +49,6 @@ const dirOf = (projectFile) => path.join(path.dirname(projectFile), 'Properties'
 const profilesOf = (projectFile) => (fs.existsSync(dirOf(projectFile)) ? fs.readdirSync(dirOf(projectFile)).filter((f) => f.endsWith('.pubxml')).map((f) => path.basename(f, '.pubxml')).sort() : []);
 const fileOf = (projectFile, profile) => path.join(dirOf(projectFile), `${profile}.pubxml`);
 const unxml = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-const xml = (s) => String(s).replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A profile's settings, as its .pubxml sets them (MSBuild's own defaults where it does not). */
 function readProfile(projectFile, profile) {
@@ -176,7 +176,6 @@ function registerPublishPage(context, newPublishProfile) {
 
   function html() {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     return `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>

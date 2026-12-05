@@ -7,6 +7,7 @@ const { table } = require('./l10n');
 const path = require('path');
 const fs = require('fs');
 const config = require('./solution-config');
+const { readProjectText, frameworksIn, samePath } = require('./project-file');
 
 const TYPE = 'csharpshooter';
 const ENTRY_NAME = 'CSharpShooter';
@@ -34,12 +35,12 @@ const T = table({
 });
 
 const projectName = (file) => path.basename(file, path.extname(file));
-const same = (a, b) => !!a && !!b && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+const same = (a, b) => !!a && !!b && samePath(a, b);
 
 /** The project VS has as startup in its .suo: the GUID after "StartupProject=" (UTF-16 in the binary), matched to the
  *  .sln's project of that GUID. Null when there is no .suo, no such entry or no .sln line for it (an .slnx has no GUIDs). */
 function startupFromSuo(of) {
-  const solution = require('./solution-config').baseSolution(of); // a filter's startup project is its solution's
+  const solution = config.baseSolution(of); // a filter's startup project is its solution's
   const name = path.basename(solution, path.extname(solution));
   const vsDir = path.join(path.dirname(solution), '.vs', name);
   let suo;
@@ -107,10 +108,7 @@ function buildArgs({ configuration, platform }) {
   return ['-c', configuration, ...(platform && !/^any\s?cpu$/i.test(platform) ? [`-p:Platform=${platform}`] : [])];
 }
 
-function frameworksOf(project) {
-  const text = fs.readFileSync(project, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
-  return (/<TargetFrameworks?>([^<]+)</.exec(text)?.[1] || '').split(';').map((f) => f.trim()).filter(Boolean);
-}
+const frameworksOf = (project) => frameworksIn(readProjectText(project));
 
 class Startup {
   constructor(context, findSolution, launch) {

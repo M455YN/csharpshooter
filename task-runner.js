@@ -9,6 +9,7 @@ const { t, n_, table } = require('./l10n');
 const path = require('path');
 const fs = require('fs');
 const { execFile, spawn } = require('child_process');
+const { icon, readSolution, projectsOf } = require('./solution');
 
 // Labels as Visual Studio's Task Runner Explorer has them (its Resources and Resources.pl), in English and Polish.
 const T = table({
@@ -124,16 +125,12 @@ async function stopRun(execution) {
   }
 }
 
-const icon = (name, color) => new vscode.ThemeIcon(name, color ? new vscode.ThemeColor(color) : undefined);
-const COLLAPSED = vscode.TreeItemCollapsibleState.Collapsed;
 const EXPANDED = vscode.TreeItemCollapsibleState.Expanded;
 const NONE = vscode.TreeItemCollapsibleState.None;
 
 /** The folders of a solution's projects, and the solution's own: where VS's Task Runner Explorer looks. */
 function solutionFolders(file) {
-  const { readSolution } = require('./solution');
-  const walk = (node) => [...node.projects.map((p) => path.dirname(p)), ...node.folders.flatMap(walk)];
-  return new Set([path.dirname(file), ...walk(readSolution(file))].map((d) => d.toLowerCase()));
+  return new Set([path.dirname(file), ...projectsOf(readSolution(file)).map((p) => path.dirname(p))].map((d) => d.toLowerCase()));
 }
 
 class TaskRunner {

@@ -6,6 +6,7 @@ const vscode = require('vscode');
 const { t, table } = require('./l10n');
 const { registerVariablePaths } = require('./variable-paths');
 const fs = require('fs');
+const { escapeHtml: esc } = require('./escape');
 
 const PAGE = 200;
 const T = table({
@@ -368,7 +369,6 @@ function registerDataVisualizer(context) {
 
   function html() {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     return `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>

@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const childProcess = require('child_process');
 const { readSolution } = require('./solution');
+const { escapeHtml: esc } = require('./escape');
 
 const HIDDEN_DIRS = new Set(['bin', 'obj', 'node_modules', '.vs', '.git']);
 const T = table({
@@ -312,7 +313,6 @@ function registerSolutionSearch(context, findSolution, solutionView) {
 
   const html = (contents) => {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>

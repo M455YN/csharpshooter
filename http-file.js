@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { table } = require('./l10n');
 const h = require('./http-requests');
+const { escapeHtml: esc } = require('./escape');
 
 const T = table({
   send: 'Send request',
@@ -293,7 +294,6 @@ function registerHttpFiles(context) {
 
   function html() {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     const texts = { body: T.body, headers: T.headers, raw: T.raw, name: T.name, value: T.value, sending: T.sending, cancel: T.cancel, error: T.error, statusCode: T.statusCode, time: T.time, size: T.size };
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">

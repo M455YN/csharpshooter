@@ -7,8 +7,6 @@ const vscode = require('vscode');
 const { t } = require('./l10n');
 const { parameterText, parseSignature } = require('./signature-text');
 
-const HANDLER = (name) => `Passenger.Roslyn.Extension.${name}`;
-
 /** ask(document): (handler, message) => the handler's answer about that document, or a thrown Error. */
 function registerRefactorings(context, ask) {
   const at = (editor) => ({ line: editor.selection.active.line, character: editor.selection.active.character });

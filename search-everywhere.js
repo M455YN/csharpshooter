@@ -7,6 +7,7 @@ const { table } = require('./l10n');
 const path = require('path');
 const fs = require('fs');
 const { matcher, grep, ripgrepPath } = require('./solution-search');
+const { escapeHtml: esc, escapeRegExp: escapeRe } = require('./escape');
 
 const K = vscode.SymbolKind;
 const TYPE_KINDS = new Set([K.Class, K.Interface, K.Enum, K.Struct]);
@@ -76,7 +77,6 @@ function parseQuery(raw, filter) {
   return m ? { query: raw.slice(m[0].length).trim(), filter: { f: 'files', t: 'types', m: 'members' }[m[1]] } : { query: raw.trim(), filter };
 }
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Where a name or a line matches, as the options say: VS's name rules (words, case only with a capital, HC) with none
  *  set; else the query as a regular expression or literal, whole words, case as asked. Throws on a bad expression. */
@@ -426,7 +426,6 @@ function registerSearchEverywhere(context, solutionView) {
   function html() {
     const nonce = String(Math.random()).slice(2);
     const layout = context.globalState.get('csharpShooter.searchEverywhere.layout', 'right');
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     const filters = [['code', T.code, T.codeTip], ['files', `${T.files} (f:)`, T.filesTip], ['types', `${T.types} (t:)`, T.typesTip],
       ['members', `${T.members} (m:)`, T.membersTip], ['text', T.text, T.textTip], ['features', T.features, T.featuresTip]];
     return `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">

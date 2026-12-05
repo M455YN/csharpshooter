@@ -14,6 +14,7 @@ const engine = require('./test-engine');
 const { buildArgs } = require('./startup');
 const { readSolution } = require('./solution');
 const { projectOf } = require('./properties-window');
+const { readProjectText, frameworksIn } = require('./project-file');
 
 // VS's own words (its Test Explorer's resources, in English and Polish), l10n/pl.json.
 const T = table({
@@ -153,7 +154,7 @@ class TestExplorer {
       if (old && again && !again.has(p.file.toLowerCase())) return Object.assign(p, old); // only some projects are looked at again
       p.name = path.basename(p.file, path.extname(p.file));
       const settings = await this.startup.buildSettings(p.file);
-      const frameworks = (/<TargetFrameworks?>([^<]+)</.exec(fs.readFileSync(p.file, 'utf8'))?.[1] || '').split(';').map((f) => f.trim()).filter(Boolean);
+      const frameworks = frameworksIn(readProjectText(p.file));
       p.framework = frameworks.length > 1 ? frameworks[0] : undefined; // a multi-targeted project is tested for its first framework
       Object.assign(p, await engine.projectInfo(p.file, settings, p.framework));
       p.tests = [];

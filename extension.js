@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { LanguageClient, State } = require('vscode-languageclient/node');
-const { registerSolutionView } = require('./solution');
+const { registerSolutionView, readSolution, projectsOf, newPublishProfile } = require('./solution');
 const { registerSolutionSearch } = require('./solution-search');
 const { registerSearchEverywhere } = require('./search-everywhere');
 const { registerDataVisualizer } = require('./data-visualizer');
@@ -24,7 +24,6 @@ const { registerTestExplorer } = require('./test-explorer');
 const { registerSqlOffer } = require('./sql-offer');
 const { registerHttpFiles } = require('./http-file');
 const { launchProgress } = require('./build-progress');
-const { readSolution } = require('./solution');
 const { TranslatingAdapter } = require('./debug-l10n');
 const { registerHotReload } = require('./hot-reload');
 const { registerRefactorings } = require('./refactorings');
@@ -106,7 +105,13 @@ function bundled(context, configured, ...parts) {
   return configured ? configured : context.asAbsolutePath(path.join(...parts));
 }
 
-async function findSolution() {
+// Those asking while a search is under way (several do as the extension activates) share it.
+let findingSolution;
+function findSolution() {
+  return (findingSolution ??= searchSolution().finally(() => (findingSolution = undefined)));
+}
+
+async function searchSolution() {
   const configured = setting('solution');
   if (configured) return configured;
   const found = await vscode.workspace.findFiles('**/*.{sln,slnx}', '**/{node_modules,bin,obj}/**', 10);
@@ -205,6 +210,7 @@ async function startServer(context) {
       },
     });
 
+  const solutionFound = findSolution(); // searched while the server starts
   const t0 = Date.now();
   const timings = {}; // ms each stage took: the server's start, the projects, Razor's views
   loading.timings = timings;
@@ -256,12 +262,11 @@ async function startServer(context) {
       else output.appendLine(`CSharpShooter's server extension was not activated: ${JSON.stringify(answer?.extensionException ?? answer)}`);
     }, (e) => output.appendLine(`CSharpShooter's server extension was not activated: ${e.message}`));
   }
-  const solution = await findSolution();
+  const solution = await solutionFound;
   if (solution) {
     solutionName = path.basename(solution, path.extname(solution));
     try {
-      const walk = (node) => [...node.projects, ...node.folders.flatMap(walk)];
-      projectFiles = walk(readSolution(solution));
+      projectFiles = projectsOf(readSolution(solution));
     } catch {
       // only for the message and Razor's views
     }
@@ -412,7 +417,8 @@ async function activate(context) {
     await startServer(context);
   }));
   const solutionView = registerSolutionView(context, findSolution);
-  registerCodeCleanup(context, require('./solution').readSolution, () => (client && client.state === State.Running ? { client, toServerUri } : undefined));
+  const running = () => (client && client.state === State.Running ? { client, toServerUri } : undefined);
+  registerCodeCleanup(context, readSolution, running);
   // With a solution in the workspace, the side bar opens on the Solution Explorer, as VS opens on it (an extension's
   // icon cannot be put above VS Code's Explorer; once dragged there, VS Code keeps it).
   findSolution().then((solution) => solution && require('./features').on('openSolutionExplorer') && vscode.commands.executeCommand('workbench.view.extension.csharpShooter'));
@@ -420,8 +426,8 @@ async function activate(context) {
   const searchEverywhere = registerSearchEverywhere(context, solutionView);
   const dataVisualizer = registerDataVisualizer(context);
   registerRazorEnter(context);
-  registerEndTags(context, () => (client && client.state === State.Running ? { client, toServerUri } : undefined));
-  registerDocComments(context, () => (client && client.state === State.Running ? { client, toServerUri } : undefined));
+  registerEndTags(context, running);
+  registerDocComments(context, running);
   registerCssClasses(context);
   registerJsInterop(context);
   registerInlineValues(context);
@@ -433,7 +439,7 @@ async function activate(context) {
       vscode.commands.executeCommand('workbench.action.reloadWindow');
     }
   }));
-  const publishPage = registerPublishPage(context, require('./solution').newPublishProfile);
+  const publishPage = registerPublishPage(context, newPublishProfile);
   const propertiesPage = registerPropertiesPage(context, solutionView);
   const propertiesWindow = registerPropertiesWindow(context, solutionView);
   const nugetPage = registerNuGetPage(context, findSolution);
@@ -469,7 +475,12 @@ async function activate(context) {
   const markStartup = async () => solutionView.provider.setStartup(await startup.startup.project());
   startup.startup.onDidChange(markStartup);
   markStartup();
-  await startServer(context);
+  // Not awaited: the extension is active (and CSharpShooter SQL, which depends on it, can start) while the server starts.
+  startServer(context).catch((e) => {
+    loading?.finish();
+    output.appendLine(`The C# server did not start: ${e.stack || e.message}`);
+    vscode.window.showErrorMessage(`C#: ${e.message}`);
+  });
   return { whenReady: () => ready, httpFiles, hotReload, refactorings, loading: () => loading, solutionView, launch, taskRunner, testExplorer, startup, searchEverywhere, dataVisualizer, publishPage, propertiesPage, propertiesWindow, configurationManager, nugetPage, migrations, extensionPath: context.extensionPath };
 }
 

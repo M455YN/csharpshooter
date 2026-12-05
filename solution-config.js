@@ -6,6 +6,7 @@
 // deployed), as the fewest <BuildType>, <Platform>, <Build> and <Deploy> rules, made as the library makes them.
 const fs = require('fs');
 const path = require('path');
+const { escapeRegExp: escape, escapeXml: xml } = require('./escape');
 
 const DIMENSIONS = ['build', 'deploy', 'buildType', 'platform']; // the order the library makes its rules in
 const TAGS = { buildType: 'BuildType', platform: 'Platform', build: 'Build', deploy: 'Deploy' };
@@ -118,9 +119,7 @@ function read(of) {
   return solution;
 }
 const ordinalIgnoreCase = (a, b) => { const x = a.toUpperCase(); const y = b.toUpperCase(); return x < y ? -1 : x > y ? 1 : 0; };
-const escape = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const unxml = (v) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-const xml = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** One dimension's differences from the expected values (DimensionDiffTracker). */
 class Tracker {

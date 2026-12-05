@@ -5,6 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
+const { escapeRegExp: escape } = require('./escape');
 
 const HOME = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'IIS Express');
 const EXE = path.join(HOME, 'iisexpress.exe');
@@ -28,7 +29,6 @@ function configFile(project) {
 }
 
 const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Bindings as VS writes them from iisSettings.iisExpress: applicationUrl's port over http, sslPort over https. */
 function bindings(iis) {

@@ -11,6 +11,7 @@ const { execFile } = require('child_process');
 const { table, language } = require('./l10n');
 const r = require('./property-rules');
 const { toolEnv } = require('./tool-env');
+const { escapeHtml: esc } = require('./escape');
 
 const T = table({
   search: 'Search properties',
@@ -262,7 +263,6 @@ function registerPropertiesPage(context, solutionView) {
 
   function html() {
     const nonce = String(Math.random()).slice(2);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     const texts = { search: T.search, configuration: T.configuration, platform: T.platform, allConfigurations: T.allConfigurations, browse: T.browse,
       noMatch: T.noMatch, perConfiguration: T.perConfiguration('{0}'), add: T.add, remove: T.remove, namespace: T.namespace, fromSdk: T.fromSdk };
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
