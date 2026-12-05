@@ -2,8 +2,8 @@
 # debugger-port/net10.patch, publishes.
 #   powershell -File scripts/build-debugger.ps1 [-Commit <sha>] [-Runtime win-x64]
 param(
-    # Passenger 0.4.5 (2026-11-25): the patch is made against it.
-    [string]$Commit = 'f002c54eba62f0f3edd4400dd3654c0117e71132',
+    # Passenger 0.4.6 (2026-11-27): the patch is made against it.
+    [string]$Commit = '494009d7ea485f5e030bfe33bac83bb5a239e3be',
     [string]$Runtime = 'win-x64'
 )
 $ErrorActionPreference = 'Stop'

@@ -2,7 +2,7 @@
 
 A prototype extension: C# and Razor (`.cs`, `.cshtml`, `.razor`) from Microsoft's
 [`roslyn-language-server`](https://www.nuget.org/packages?q=roslyn-language-server) (MIT), debugging with the
-.NET debug adapter of [Passenger](https://github.com/Zaneris/passenger) (MIT, its 0.4.5). No C# Dev Kit and no `vsdbg`,
+.NET debug adapter of [Passenger](https://github.com/Zaneris/passenger) (MIT, its 0.4.6). No C# Dev Kit and no `vsdbg`,
 so nothing here carries Visual Studio's licence terms, except the two closed Microsoft assemblies the Roslyn package
 ships (`Microsoft.VisualStudio.Telemetry`, `Microsoft.VisualStudio.Utilities.Internal`; Razor's MEF parts need them, and
 the server runs with `--telemetryLevel off`).
@@ -19,7 +19,8 @@ npm run fetch-server
 The SQL Tools Service of `.sql` files is CSharpShooter SQL's (`sql/`, below under *SQL*), fetched there by its own
 `npm run fetch-sqltools`.
 
-The debugger is Passenger 0.4.5's (commit `f002c54` of 2026-11-25, which the script fetches: an `async` method's
+The debugger is Passenger 0.4.6's (commit `494009d` of 2026-11-27, which the script fetches: a stop in a .NET 11
+runtime-async method listing the methods awaiting it in the Call Stack; after 0.4.5's: an `async` method's
 unhandled exception from a task started on another thread and not yet awaited stopping where it is awaited, an
 evaluation no longer waiting for good on a thread the runtime has just started; after 0.4.3's: anonymous types, arrays of
 `object` or of an interface and a constructor given a lambda evaluating, a variable an `async` method's block captures in

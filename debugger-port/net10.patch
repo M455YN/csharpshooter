@@ -9,7 +9,7 @@ index 3e6fd6c..61de7e9 100644
 -    <TargetFramework>net11.0</TargetFramework>
 +    <TargetFramework>net10.0</TargetFramework>
      <!-- The version, until a vX.Y.Z tag on the commit names it. -->
-     <Version>0.4.5</Version>
+     <Version>0.4.6</Version>
      <Nullable>enable</Nullable>
 diff --git a/src/Passenger.Analyzers/Passenger.Analyzers.csproj b/src/Passenger.Analyzers/Passenger.Analyzers.csproj
 index 03b3b39..e0a6a27 100644
