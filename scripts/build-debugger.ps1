@@ -2,8 +2,8 @@
 # debugger-port/net10.patch, publishes.
 #   powershell -File scripts/build-debugger.ps1 [-Commit <sha>] [-Runtime win-x64]
 param(
-    # Passenger 0.4.6 (2026-11-27): the patch is made against it.
-    [string]$Commit = '494009d7ea485f5e030bfe33bac83bb5a239e3be',
+    # Passenger 0.5.8 (2026-12-19): the patch is made against it.
+    [string]$Commit = 'f170b0c5767731934693b9e2b9df7ab7185fdda1',
     [string]$Runtime = 'win-x64'
 )
 $ErrorActionPreference = 'Stop'
@@ -18,12 +18,17 @@ git -C $work checkout --quiet FETCH_HEAD
 try {
     git -C $work apply --whitespace=nowarn (Join-Path $root 'debugger-port\net10.patch')
     if ($LASTEXITCODE) { throw "the patch does not apply to Passenger $Commit" }
-    # The .NET 10 SDK, and lock files restored afresh for net10.0.
+    # The .NET 10 SDK, and lock files restored afresh for net10.0. No recorder (step back debugging, Rust): the
+    # extension never asks for a recording. English only: debug-l10n.js translates the English texts. An apphost
+    # (Passenger.DebugAdapter.exe, which the extension starts): Passenger itself runs the .dll and makes none.
     Set-Content -Encoding utf8 (Join-Path $work 'global.json') '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }'
     Get-ChildItem (Join-Path $work 'src') -Recurse -Filter packages.lock.json | Remove-Item
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-    dotnet publish (Join-Path $work 'src\Passenger.DebugAdapter\Passenger.DebugAdapter.csproj') -c Release -r $Runtime --self-contained false -o $out
+    dotnet publish (Join-Path $work 'src\Passenger.DebugAdapter\Passenger.DebugAdapter.csproj') -c Release -r $Runtime --self-contained false -o $out `
+        -p:RecorderRuntime=none -p:SatelliteResourceLanguages=en -p:UseAppHost=true
     if ($LASTEXITCODE) { throw "dotnet publish failed" }
+    # Passenger's own words in other languages go: .NET would pick them by Windows' language, past debug-l10n.js.
+    Get-ChildItem $out -Recurse -Filter *.resources.dll | ForEach-Object { $_.Directory } | Sort-Object -Unique FullName | Remove-Item -Recurse -Force
     # Passenger's MIT licence and its notices (SharpDbg, ICorDebugSharp, ILSpy, ClrDebug...) go with its debugger.
     Copy-Item (Join-Path $work 'LICENSE') (Join-Path $out 'LICENSE.Passenger.txt')
     Copy-Item (Join-Path $work 'THIRD_PARTY_NOTICES.md') (Join-Path $out 'THIRD_PARTY_NOTICES.Passenger.md')

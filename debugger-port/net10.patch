@@ -1,5 +1,5 @@
 diff --git a/Directory.Build.props b/Directory.Build.props
-index 3e6fd6c..61de7e9 100644
+index a2b671d26..cdfc5142e 100644
 --- a/Directory.Build.props
 +++ b/Directory.Build.props
 @@ -1,7 +1,7 @@
@@ -9,10 +9,10 @@ index 3e6fd6c..61de7e9 100644
 -    <TargetFramework>net11.0</TargetFramework>
 +    <TargetFramework>net10.0</TargetFramework>
      <!-- The version, until a vX.Y.Z tag on the commit names it. -->
-     <Version>0.4.6</Version>
+     <Version>0.5.8</Version>
      <Nullable>enable</Nullable>
 diff --git a/src/Passenger.Analyzers/Passenger.Analyzers.csproj b/src/Passenger.Analyzers/Passenger.Analyzers.csproj
-index 03b3b39..e0a6a27 100644
+index 566c314f2..78affaef3 100644
 --- a/src/Passenger.Analyzers/Passenger.Analyzers.csproj
 +++ b/src/Passenger.Analyzers/Passenger.Analyzers.csproj
 @@ -12,7 +12,8 @@
@@ -20,16 +20,16 @@ index 03b3b39..e0a6a27 100644
  
    <ItemGroup>
 -    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
-+    <!-- The .NET 10 SDK's compiler is Roslyn 5.9: an analyzer built on a newer one is refused (CS9057). -->
-+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.9.0" PrivateAssets="all" />
++    <!-- The .NET 10 SDK's compiler is Roslyn 5.6 (10.0.3xx): an analyzer built on a newer one is refused (CS9057). -->
++    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.6.0" PrivateAssets="all" />
      <!-- At an MIT release: netstandard2.0's library takes 1.1.0, under Microsoft's .NET Library terms, not an open licence. -->
      <PackageReference Include="Microsoft.NETCore.Platforms" PrivateAssets="all" />
      <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
 diff --git a/src/Passenger.Core/ChildProcesses.cs b/src/Passenger.Core/ChildProcesses.cs
-index 0f03bea..30cbef3 100644
+index bf0dc830f..8a76cc260 100644
 --- a/src/Passenger.Core/ChildProcesses.cs
 +++ b/src/Passenger.Core/ChildProcesses.cs
-@@ -1052,10 +1052,7 @@ public static class ChildProcesses
+@@ -1089,10 +1089,7 @@ public static partial class ChildProcesses
          start.RedirectStandardInput = true;
          start.RedirectStandardOutput = true;
          start.RedirectStandardError = true;
@@ -42,10 +42,10 @@ index 0f03bea..30cbef3 100644
          Action? givenBack = ThroughCmdWhereBatch(start);
          Process? started;
 diff --git a/src/Passenger.Core/Lifeline.cs b/src/Passenger.Core/Lifeline.cs
-index f33db66..a62e55e 100644
+index b54158feb..b66773df8 100644
 --- a/src/Passenger.Core/Lifeline.cs
 +++ b/src/Passenger.Core/Lifeline.cs
-@@ -128,10 +128,10 @@ internal static partial class Lifeline
+@@ -163,10 +163,10 @@ internal static partial class Lifeline
      {
          if (OperatingSystem.IsWindows())
          {
@@ -58,34 +58,32 @@ index f33db66..a62e55e 100644
          start.Environment[LineageVariable] = Lineage.Value;
          lock (Gate)
          {
-@@ -139,8 +139,16 @@ internal static partial class Lifeline
-         }
-     }
+@@ -193,7 +193,15 @@ internal static partial class Lifeline
  
--    /// <summary>Puts a child that has started, and so its group, on the watchdog's list.</summary>
--    public static void Adopt(Process process) => AdoptGroup(process.Id);
-+    /// <summary>Puts a child that has started, and so its group, on the watchdog's list (on Windows, in the job).</summary>
-+    public static void Adopt(Process process)
+     /// <summary>Puts a child that has started, and so its group, on the watchdog's list, with the command it was started
+     /// as.</summary>
+-    public static void Adopt(Process process, string command) => AdoptGroup(process.Id, command);
++    public static void Adopt(Process process, string command)
 +    {
 +        if (OperatingSystem.IsWindows())
 +        {
 +            Job.Add(process);
 +            return;
 +        }
-+        AdoptGroup(process.Id);
++        AdoptGroup(process.Id, command);
 +    }
  
      /// <summary>Puts a process group that leads itself on the watchdog's list: a child's, or a program the terminal started
      /// in its pseudo-terminal. Its leader's runtime files are followed at once, not at the next look through the groups,
-@@ -524,7 +532,6 @@ internal static partial class Lifeline
+@@ -764,7 +772,6 @@ internal static partial class Lifeline
                  UseShellExecute = false,
                  CreateNoWindow = true,
                  RedirectStandardInput = true,
 -                StartDetached = true,
              };
-             Process started = Process.Start(start) ?? throw new InvalidOperationException("The watchdog did not start");
+             Process started = Process.Start(start) ?? throw new UnreachableException("The watchdog did not start");
              foreach (int group in Groups)
-@@ -602,4 +609,71 @@ internal static partial class Lifeline
+@@ -846,4 +853,71 @@ internal static partial class Lifeline
          public nuint PeakProcessMemoryUsed;
          public nuint PeakJobMemoryUsed;
      }
@@ -158,10 +156,10 @@ index f33db66..a62e55e 100644
 +    }
  }
 diff --git a/src/Passenger.DebugAdapter/DebugAdapter.cs b/src/Passenger.DebugAdapter/DebugAdapter.cs
-index 0e610b6..209a09f 100644
+index 2c71b3baf..42a6b3b0e 100644
 --- a/src/Passenger.DebugAdapter/DebugAdapter.cs
 +++ b/src/Passenger.DebugAdapter/DebugAdapter.cs
-@@ -263,11 +263,13 @@ public sealed class DebugAdapter
+@@ -330,11 +330,13 @@ public sealed class DebugAdapter
              return Leave(() => debugger.DisconnectAsync(arguments.TerminateDebuggee ?? false,
                  arguments.LetGoWithin is int within and > 0 ? TimeSpan.FromMilliseconds(within) : null));
          }, then: RequestShutdown);
@@ -177,11 +175,11 @@ index 0e610b6..209a09f 100644
          // Not under the engine's lock: a program waiting for input may be running, and the write is all.
          connection.Handle<InputArguments>(DapCommands.Input, arguments =>
 diff --git a/src/Passenger.Debugger.Interop/IMetaDataTables2.cs b/src/Passenger.Debugger.Interop/IMetaDataTables2.cs
-index aaec179..ef545fe 100644
+index f08c40a6f..e1a7daf44 100644
 --- a/src/Passenger.Debugger.Interop/IMetaDataTables2.cs
 +++ b/src/Passenger.Debugger.Interop/IMetaDataTables2.cs
-@@ -17,7 +17,8 @@ namespace Passenger.Debugger.Interop;
- [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
+@@ -18,7 +18,8 @@ namespace Passenger.Debugger.Interop;
+ [NativeMarshalling(typeof(InterfacePointers<IMetaDataTables2>))]
  [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
  [Guid("BADB5F70-58DA-43A9-A1C6-D74819F19B15")]
 -public partial interface IMetaDataTables2 : IMetaDataTables
@@ -190,11 +188,30 @@ index aaec179..ef545fe 100644
  {
      /// <summary>
      /// <para>Gets the size and contents of the metadata stored in the specified section.</para>
+diff --git a/src/Passenger.Debugger.Interop/InterfaceWrappers.cs b/src/Passenger.Debugger.Interop/InterfaceWrappers.cs
+index cb8b42bfa..eab9dd067 100644
+--- a/src/Passenger.Debugger.Interop/InterfaceWrappers.cs
++++ b/src/Passenger.Debugger.Interop/InterfaceWrappers.cs
+@@ -83,9 +83,13 @@ public static unsafe class InterfacePointers<T>
+ 
+ /// <summary>An interface pointer wrapped anew by <see cref="InterfaceWrappers"/> whatever wrapped its object before: a
+ /// module's metadata, which the engine holds apart from the module that gave it.</summary>
+-[CustomMarshaller(typeof(CustomMarshallerAttribute.GenericPlaceholder), MarshalMode.ManagedToUnmanagedOut, typeof(UniqueInterfacePointers<>))]
++[CustomMarshaller(typeof(CustomMarshallerAttribute.GenericPlaceholder), MarshalMode.Default, typeof(UniqueInterfacePointers<>))]
+ public static unsafe class UniqueInterfacePointers<T>
+ {
++    // .NET 10's generator also writes the native-to-managed stub of an interface, which needs this way too; the runtime
++    // never calls it, as the engine implements no interface that has such a parameter.
++    public static void* ConvertToUnmanaged(T? managed) => InterfacePointers<T>.ConvertToUnmanaged(managed);
++
+     public static T? ConvertToManaged(void* unmanaged) =>
+         unmanaged is null ? default : (T)InterfaceWrappers.Instance.GetOrCreateObjectForComInstance((nint)unmanaged, CreateObjectFlags.UniqueInstance);
+ 
 diff --git a/src/Passenger.Debugger/SuspendedLaunch.cs b/src/Passenger.Debugger/SuspendedLaunch.cs
-index da10f14..58ed88c 100644
+index 623e43cdb..b38eefbd1 100644
 --- a/src/Passenger.Debugger/SuspendedLaunch.cs
 +++ b/src/Passenger.Debugger/SuspendedLaunch.cs
-@@ -170,29 +170,30 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -169,29 +169,30 @@ public sealed partial class SuspendedLaunch : IDisposable
          }
      }
  
@@ -242,17 +259,15 @@ index da10f14..58ed88c 100644
              OwnDesktopStart own = OwnDesktop.Start(start, suspended: true);
              return new SuspendedLaunch(own.Process.Id, 0, own.Process, own.Input.BaseStream, own.Output!.BaseStream, own.Error!.BaseStream)
              {
-@@ -200,11 +201,66 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -199,11 +200,66 @@ public sealed partial class SuspendedLaunch : IDisposable
                  resumeOwn = own.Resume,
              };
          }
--        Process held = Process.Start(start) ?? throw new InvalidOperationException($"{program} did not start");
+-        Process held = Process.Start(start) ?? throw new DebuggerException(DebuggerWords.DidNotStart(program));
 -        return new SuspendedLaunch(held.Id, 0, held, held.StandardInput.BaseStream, ChildProcesses.OutputStream(held), ChildProcesses.ErrorStream(held))
 +        Dictionary<string, string> environment = new(StringComparer.OrdinalIgnoreCase);
 +        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
-         {
--            InitialThreadId = OnlyThread(held),
--        };
++        {
 +            environment[(string)entry.Key] = (string?)entry.Value ?? string.Empty;
 +        }
 +        foreach ((string key, string value) in variables)
@@ -285,7 +300,7 @@ index da10f14..58ed88c 100644
 +            if (!CreateProcessW(null, commandLine, 0, 0, true, CreateSuspended | (shared ? 0 : CreateNoWindow) | CreateUnicodeEnvironment,
 +                block.ToString(), folder ?? Environment.CurrentDirectory, ref startup, out ProcessInformation started))
 +            {
-+                throw new Win32Exception(Marshal.GetLastPInvokeError(), $"{program} did not start");
++                throw new DebuggerException(DebuggerWords.DidNotStart(program));
 +            }
 +            CloseHandle(started.Process);
 +            Process held = Process.GetProcessById(started.ProcessId);
@@ -305,7 +320,9 @@ index da10f14..58ed88c 100644
 +            throw;
 +        }
 +        finally
-+        {
+         {
+-            InitialThreadId = OnlyThread(held),
+-        };
 +            childIn.Dispose();
 +            childOut.Dispose();
 +            childErr.Dispose();
@@ -313,7 +330,7 @@ index da10f14..58ed88c 100644
      }
  
      /// <summary>The one thread a process started suspended has, which its Main will run on; null when the system will not
-@@ -222,20 +278,35 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -221,20 +277,35 @@ public sealed partial class SuspendedLaunch : IDisposable
          }
      }
  
@@ -324,7 +341,7 @@ index da10f14..58ed88c 100644
 +        SecurityAttributes inherit = new() { Length = Marshal.SizeOf<SecurityAttributes>(), InheritHandle = 1 };
 +        if (!CreatePipe(out SafeFileHandle read, out SafeFileHandle write, ref inherit, 0))
 +        {
-+            throw new Win32Exception(Marshal.GetLastPInvokeError(), "CreatePipe failed");
++            throw new DebuggerException(DebuggerWords.CallFailedErrno(nameof(CreatePipe), Marshal.GetLastPInvokeError()));
 +        }
 +        SafeFileHandle parent = childReads ? write : read;
 +        _ = SetHandleInformation(parent.DangerousGetHandle(), HandleFlagInherit, 0);
@@ -347,11 +364,11 @@ index da10f14..58ed88c 100644
 +                else if (ResumeThread(resumeHandle) == uint.MaxValue)
                  {
 -                    process.SafeHandle.Resume();
-+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "ResumeThread failed");
++                    throw new DebuggerException(DebuggerWords.CallFailedErrno(nameof(ResumeThread), Marshal.GetLastPInvokeError()));
                  }
                  resumed = true;
              }
-@@ -417,6 +488,11 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -416,6 +487,11 @@ public sealed partial class SuspendedLaunch : IDisposable
      public void Dispose()
      {
          process?.Dispose();
@@ -363,23 +380,17 @@ index da10f14..58ed88c 100644
          if (resumeHandle != 0)
          {
              DbgShim.CloseResumeHandle(resumeHandle);
-@@ -502,4 +578,62 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -501,4 +577,56 @@ public sealed partial class SuspendedLaunch : IDisposable
  
      [LibraryImport("libc", EntryPoint = "ioctl", SetLastError = true)]
      private static partial int ProcessInfoOf(int descriptor, ulong request, ref ProcessInfo info);
 +
-+    private const int StandardInput = -10;
-+    private const int StandardOutput = -11;
-+    private const int StandardError = -12;
-+    private const uint HandleFlagInherit = 1;
-+
-+    [LibraryImport("kernel32", EntryPoint = "GetStdHandle", SetLastError = true)]
-+    private static partial nint GetStdHandle(int which);
 +
 +    [LibraryImport("kernel32", EntryPoint = "SetHandleInformation", SetLastError = true)]
 +    [return: MarshalAs(UnmanagedType.Bool)]
 +    private static partial bool SetHandleInformation(nint handle, uint mask, uint flags);
 +
++    private const uint HandleFlagInherit = 1;
 +    private const int UseStdHandles = 0x100;
 +    private const uint CreateSuspended = 0x4;
 +    private const uint CreateNoWindow = 0x08000000;

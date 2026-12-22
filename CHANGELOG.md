@@ -4,6 +4,16 @@ All notable changes to **CSharpShooter** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The debugger is Passenger 0.5.8's (`f170b0c`): what the program writes through `Debug.WriteLine`, `Trace.WriteLine` and `Debugger.Log` shows in the Debug Console, with the fixes to steps, breakpoints, async iterators and exception stops Passenger made from 0.5.0 to 0.5.8.
+
+### Fixed
+
+- Some of the debugger's messages in Polish showed garbled letters.
+
 ## [0.15.0] - 2026-12-05
 
 ### Changed
