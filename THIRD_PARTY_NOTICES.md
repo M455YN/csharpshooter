@@ -4,7 +4,7 @@ CSharpShooter bundles two programs it did not write, and one file, and part of a
 
 ## The .NET debugger (`debugger/`)
 
-The debug adapter of [Passenger](https://github.com/Zaneris/passenger) 0.5.8 (commit `f170b0c`), ported to .NET 10 by
+The debug adapter of [Passenger](https://github.com/Zaneris/passenger) 0.5.9 (commit `8488e20`), ported to .NET 10 by
 `debugger-port/net10.patch`. Its licence and the notices for what it carries in turn are copied beside it by
 `scripts/build-debugger.ps1` (`debugger/LICENSE.Passenger.txt`, `debugger/THIRD_PARTY_NOTICES.Passenger.md`).
 The handlers in the C# server (`roslyn-extension/`: Hot Reload's `HotReload.cs`, `HotReloadMessages.cs` and

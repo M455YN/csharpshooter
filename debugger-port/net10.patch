@@ -1,5 +1,5 @@
 diff --git a/Directory.Build.props b/Directory.Build.props
-index a2b671d26..cdfc5142e 100644
+index 4651089a1..a2fd6d667 100644
 --- a/Directory.Build.props
 +++ b/Directory.Build.props
 @@ -1,7 +1,7 @@
@@ -9,7 +9,7 @@ index a2b671d26..cdfc5142e 100644
 -    <TargetFramework>net11.0</TargetFramework>
 +    <TargetFramework>net10.0</TargetFramework>
      <!-- The version, until a vX.Y.Z tag on the commit names it. -->
-     <Version>0.5.8</Version>
+     <Version>0.5.9</Version>
      <Nullable>enable</Nullable>
 diff --git a/src/Passenger.Analyzers/Passenger.Analyzers.csproj b/src/Passenger.Analyzers/Passenger.Analyzers.csproj
 index 566c314f2..78affaef3 100644
@@ -26,10 +26,10 @@ index 566c314f2..78affaef3 100644
      <PackageReference Include="Microsoft.NETCore.Platforms" PrivateAssets="all" />
      <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
 diff --git a/src/Passenger.Core/ChildProcesses.cs b/src/Passenger.Core/ChildProcesses.cs
-index bf0dc830f..8a76cc260 100644
+index 44857c52a..a01ca51de 100644
 --- a/src/Passenger.Core/ChildProcesses.cs
 +++ b/src/Passenger.Core/ChildProcesses.cs
-@@ -1089,10 +1089,7 @@ public static partial class ChildProcesses
+@@ -1090,10 +1090,7 @@ public static partial class ChildProcesses
          start.RedirectStandardInput = true;
          start.RedirectStandardOutput = true;
          start.RedirectStandardError = true;
@@ -42,7 +42,7 @@ index bf0dc830f..8a76cc260 100644
          Action? givenBack = ThroughCmdWhereBatch(start);
          Process? started;
 diff --git a/src/Passenger.Core/Lifeline.cs b/src/Passenger.Core/Lifeline.cs
-index b54158feb..b66773df8 100644
+index 7a8035885..768b07ea7 100644
 --- a/src/Passenger.Core/Lifeline.cs
 +++ b/src/Passenger.Core/Lifeline.cs
 @@ -163,10 +163,10 @@ internal static partial class Lifeline
@@ -75,7 +75,7 @@ index b54158feb..b66773df8 100644
  
      /// <summary>Puts a process group that leads itself on the watchdog's list: a child's, or a program the terminal started
      /// in its pseudo-terminal. Its leader's runtime files are followed at once, not at the next look through the groups,
-@@ -764,7 +772,6 @@ internal static partial class Lifeline
+@@ -774,7 +782,6 @@ internal static partial class Lifeline
                  UseShellExecute = false,
                  CreateNoWindow = true,
                  RedirectStandardInput = true,
@@ -83,7 +83,7 @@ index b54158feb..b66773df8 100644
              };
              Process started = Process.Start(start) ?? throw new UnreachableException("The watchdog did not start");
              foreach (int group in Groups)
-@@ -846,4 +853,71 @@ internal static partial class Lifeline
+@@ -856,4 +863,71 @@ internal static partial class Lifeline
          public nuint PeakProcessMemoryUsed;
          public nuint PeakJobMemoryUsed;
      }
@@ -156,24 +156,40 @@ index b54158feb..b66773df8 100644
 +    }
  }
 diff --git a/src/Passenger.DebugAdapter/DebugAdapter.cs b/src/Passenger.DebugAdapter/DebugAdapter.cs
-index 2c71b3baf..42a6b3b0e 100644
+index d50f8b57f..22f7da733 100644
 --- a/src/Passenger.DebugAdapter/DebugAdapter.cs
 +++ b/src/Passenger.DebugAdapter/DebugAdapter.cs
-@@ -330,11 +330,13 @@ public sealed class DebugAdapter
+@@ -330,6 +330,10 @@ public sealed class DebugAdapter
              return Leave(() => debugger.DisconnectAsync(arguments.TerminateDebuggee ?? false,
                  arguments.LetGoWithin is int within and > 0 ? TimeSpan.FromMilliseconds(within) : null));
          }, then: RequestShutdown);
-+        // Terminated follows the answer, as the protocol has it: the engine lets go of the runtime before its exit callback
-+        // can say so, and VS Code holds the session (and the next F5 of it) open until it hears terminated.
-         connection.Handle<TerminateArguments>(DapCommands.Terminate, _ =>
++        // A program that cannot be asked (attached to, or on no console of the adapter's) is ended at once: VS Code waits
++        // on. Terminated then follows the answer, as the protocol has it: the engine lets go of the runtime before its exit
++        // callback can say so, and VS Code holds the session (and the next F5 of it) open until it hears terminated.
++        bool endedHere = false;
+         connection.Handle<TerminateArguments, TerminateResponse>(DapCommands.Terminate, async arguments =>
          {
-             debugger.Ending();
-             return Leave(debugger.TerminateAsync);
--        });
-+        }, then: () => connection.SendEvent(DapEvents.Terminated, new TerminatedEvent()));
+             bool asked = false;
+@@ -338,7 +342,19 @@ public sealed class DebugAdapter
+                 asked = debugger.AskToEnd(arguments.AskedByClient == true);
+                 return Task.CompletedTask;
+             });
++            endedHere = !asked;
++            if (endedHere)
++            {
++                debugger.Ending();
++                await Leave(debugger.TerminateAsync);
++            }
+             return new TerminateResponse(asked);
++        }, then: () =>
++        {
++            if (endedHere)
++            {
++                connection.SendEvent(DapEvents.Terminated, new TerminatedEvent());
++            }
+         });
          connection.Handle<ThreadArguments, ExceptionInfoResponse>(DapCommands.ExceptionInfo, ExceptionInfo);
          // Not under the engine's lock: a program waiting for input may be running, and the write is all.
-         connection.Handle<InputArguments>(DapCommands.Input, arguments =>
 diff --git a/src/Passenger.Debugger.Interop/IMetaDataTables2.cs b/src/Passenger.Debugger.Interop/IMetaDataTables2.cs
 index f08c40a6f..e1a7daf44 100644
 --- a/src/Passenger.Debugger.Interop/IMetaDataTables2.cs
@@ -207,11 +223,37 @@ index cb8b42bfa..eab9dd067 100644
      public static T? ConvertToManaged(void* unmanaged) =>
          unmanaged is null ? default : (T)InterfaceWrappers.Instance.GetOrCreateObjectForComInstance((nint)unmanaged, CreateObjectFlags.UniqueInstance);
  
+diff --git a/src/Passenger.Debugger/ManagedDebugger_RequestHandlers.cs b/src/Passenger.Debugger/ManagedDebugger_RequestHandlers.cs
+index 8d95fd5f6..bde5d1df9 100644
+--- a/src/Passenger.Debugger/ManagedDebugger_RequestHandlers.cs
++++ b/src/Passenger.Debugger/ManagedDebugger_RequestHandlers.cs
+@@ -1328,9 +1328,19 @@ public partial class ManagedDebugger
+         {
+             LetGo(each);
+         }
+-        if (_stopShown || process.TryIsRunning(out bool isRunning) is Cor.S_OK && !isRunning)
++        bool shown = _stopShown;
++        if (shown || process.TryIsRunning(out bool isRunning) is Cor.S_OK && !isRunning)
+         {
+-            Continue(clearVariables: true, allowSuperfluous: true);
++            try
++            {
++                Continue(clearVariables: true, allowSuperfluous: true);
++            }
++            // With no stop shown, the program was held by the Ctrl+Break itself (ControlCTrap), and may be gone already:
++            // it was asked, so a continue that finds nothing to continue is no failure.
++            catch (Exception e) when (!shown && e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
++            {
++                _logger?.Invoke($"Nothing to continue after asking to end: {e.Message}");
++            }
+         }
+         return true;
+     }
 diff --git a/src/Passenger.Debugger/SuspendedLaunch.cs b/src/Passenger.Debugger/SuspendedLaunch.cs
-index 623e43cdb..b38eefbd1 100644
+index 31a038b1c..a3c7eac05 100644
 --- a/src/Passenger.Debugger/SuspendedLaunch.cs
 +++ b/src/Passenger.Debugger/SuspendedLaunch.cs
-@@ -169,29 +169,30 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -175,31 +175,32 @@ public sealed partial class SuspendedLaunch : IDisposable
          }
      }
  
@@ -236,6 +278,8 @@ index 623e43cdb..b38eefbd1 100644
 -            RedirectStandardOutput = true,
 -            RedirectStandardError = true,
 -            StartSuspended = true,
+-            // So a Ctrl+Break asking it to end reaches it and what it starts alone (AskToEnd).
+-            CreateNewProcessGroup = true,
 -        };
 -        foreach ((string key, string value) in variables)
 -        {
@@ -251,6 +295,8 @@ index 623e43cdb..b38eefbd1 100644
 +                RedirectStandardInput = true,
 +                RedirectStandardOutput = true,
 +                RedirectStandardError = true,
++                // So a Ctrl+Break asking it to end reaches it and what it starts alone (AskToEnd).
++                CreateNewProcessGroup = true,
 +            };
 +            foreach ((string key, string value) in variables)
 +            {
@@ -259,8 +305,8 @@ index 623e43cdb..b38eefbd1 100644
              OwnDesktopStart own = OwnDesktop.Start(start, suspended: true);
              return new SuspendedLaunch(own.Process.Id, 0, own.Process, own.Input.BaseStream, own.Output!.BaseStream, own.Error!.BaseStream)
              {
-@@ -199,11 +200,66 @@ public sealed partial class SuspendedLaunch : IDisposable
-                 resumeOwn = own.Resume,
+@@ -208,11 +209,66 @@ public sealed partial class SuspendedLaunch : IDisposable
+                 desktop = own.Desktop,
              };
          }
 -        Process held = Process.Start(start) ?? throw new DebuggerException(DebuggerWords.DidNotStart(program));
@@ -297,7 +343,7 @@ index 623e43cdb..b38eefbd1 100644
 +                StdError = childErr.DangerousGetHandle(),
 +            };
 +            char[] commandLine = (WindowsCommandLine.Of(arguments.Prepend(program)) + '\0').ToCharArray();
-+            if (!CreateProcessW(null, commandLine, 0, 0, true, CreateSuspended | (shared ? 0 : CreateNoWindow) | CreateUnicodeEnvironment,
++            if (!CreateProcessW(null, commandLine, 0, 0, true, CreateSuspended | NewProcessGroup | (shared ? 0 : CreateNoWindow) | CreateUnicodeEnvironment,
 +                block.ToString(), folder ?? Environment.CurrentDirectory, ref startup, out ProcessInformation started))
 +            {
 +                throw new DebuggerException(DebuggerWords.DidNotStart(program));
@@ -330,7 +376,7 @@ index 623e43cdb..b38eefbd1 100644
      }
  
      /// <summary>The one thread a process started suspended has, which its Main will run on; null when the system will not
-@@ -221,20 +277,35 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -230,20 +286,35 @@ public sealed partial class SuspendedLaunch : IDisposable
          }
      }
  
@@ -368,7 +414,7 @@ index 623e43cdb..b38eefbd1 100644
                  }
                  resumed = true;
              }
-@@ -416,6 +487,11 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -429,6 +500,11 @@ public sealed partial class SuspendedLaunch : IDisposable
      public void Dispose()
      {
          process?.Dispose();
@@ -380,7 +426,7 @@ index 623e43cdb..b38eefbd1 100644
          if (resumeHandle != 0)
          {
              DbgShim.CloseResumeHandle(resumeHandle);
-@@ -501,4 +577,56 @@ public sealed partial class SuspendedLaunch : IDisposable
+@@ -514,4 +590,57 @@ public sealed partial class SuspendedLaunch : IDisposable
  
      [LibraryImport("libc", EntryPoint = "ioctl", SetLastError = true)]
      private static partial int ProcessInfoOf(int descriptor, ulong request, ref ProcessInfo info);
@@ -393,6 +439,7 @@ index 623e43cdb..b38eefbd1 100644
 +    private const uint HandleFlagInherit = 1;
 +    private const int UseStdHandles = 0x100;
 +    private const uint CreateSuspended = 0x4;
++    private const uint NewProcessGroup = 0x200;
 +    private const uint CreateNoWindow = 0x08000000;
 +    private const uint CreateUnicodeEnvironment = 0x400;
 +

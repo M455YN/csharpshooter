@@ -2,7 +2,7 @@
 
 A prototype extension: C# and Razor (`.cs`, `.cshtml`, `.razor`) from Microsoft's
 [`roslyn-language-server`](https://www.nuget.org/packages?q=roslyn-language-server) (MIT), debugging with the
-.NET debug adapter of [Passenger](https://github.com/Zaneris/passenger) (MIT, its 0.5.8). No C# Dev Kit and no `vsdbg`,
+.NET debug adapter of [Passenger](https://github.com/Zaneris/passenger) (MIT, its 0.5.9). No C# Dev Kit and no `vsdbg`,
 so nothing here carries Visual Studio's licence terms, except the two closed Microsoft assemblies the Roslyn package
 ships (`Microsoft.VisualStudio.Telemetry`, `Microsoft.VisualStudio.Utilities.Internal`; Razor's MEF parts need them, and
 the server runs with `--telemetryLevel off`).
@@ -19,7 +19,7 @@ npm run fetch-server
 The SQL Tools Service of `.sql` files is CSharpShooter SQL's (`sql/`, below under *SQL*), fetched there by its own
 `npm run fetch-sqltools`.
 
-The debugger is Passenger 0.5.8's (commit `f170b0c` of 2026-12-19, which the script fetches), ported to .NET 10
+The debugger is Passenger 0.5.9's (commit `8488e20` of 2026-12-22, which the script fetches), ported to .NET 10
 (`debugger-port/net10.patch`), so it builds with the .NET 10 SDK and runs on the installed .NET 10 runtime. The script
 builds it without Passenger's Rust recorder (step back debugging, which this extension does not ask for) and in English
 alone, whose texts `debug-l10n.js` translates:
